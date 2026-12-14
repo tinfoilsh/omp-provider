@@ -13,6 +13,7 @@ import { applyModelPatch } from "@oh-my-pi/pi-coding-agent/config/model-patch";
 import type { ExtensionAPI, ProviderModelConfig } from "@oh-my-pi/pi-coding-agent";
 // Resolves from this package's node_modules: omp does not rewrite this specifier.
 import { RouterHTTPClient } from "tinfoil";
+import { loginMax, refreshMax } from "./max.ts";
 
 /** The report of the verification the client relies on; the SDK exposes it only through `currentVerification()`. */
 type Verification = NonNullable<ReturnType<RouterHTTPClient["currentVerification"]>>;
@@ -569,20 +570,18 @@ export default function (pi: ExtensionAPI) {
 		 */
 		oauth: {
 			name: "Tinfoil",
+			refreshToken: refreshMax,
+			getApiKey: credentials => credentials.access,
 			async login(callbacks) {
-				callbacks.onAuth({
-					url: DASHBOARD_URL,
-					instructions: "Create an API key in the Tinfoil dashboard, then paste it here",
-				});
-
 				const entered = await callbacks.onPrompt({
-					message: "Paste your Tinfoil API key",
-					placeholder: "tk_...",
+					message: `Press Enter to sign in with Tinfoil Max, or paste an API key from ${DASHBOARD_URL}`,
+					allowEmpty: true,
+					secret: true,
 				});
 				if (callbacks.signal?.aborted) throw new Error("Tinfoil login cancelled");
 
 				const apiKey = entered.trim();
-				if (!apiKey) throw new Error("A Tinfoil API key is required");
+				if (!apiKey && envApiKey()) throw new Error(`Unset ${API_KEY_ENV} and restart omp to use Tinfoil Max.`);
 
 				// Verify the enclave, not the key: Tinfoil has no key-check endpoint, and an
 				// invalid key surfaces as a 401 on first use. Forced, so a stale failure in
@@ -593,7 +592,7 @@ export default function (pi: ExtensionAPI) {
 					throw new Error(`Tinfoil enclave verification failed: ${reasonOf(verified)} See ${HELP_URL}`);
 				}
 
-				return apiKey;
+				return apiKey || loginMax(callbacks);
 			},
 		},
 		/**

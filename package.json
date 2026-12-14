@@ -33,18 +33,21 @@
 		"@oh-my-pi/pi-coding-agent": "^18"
 	},
 	"files": [
+		"max.ts",
 		"tinfoil.ts",
 		"README.md",
 		"LICENSE"
 	],
 	"scripts": {
 		"build": "echo 'nothing to build'",
-		"check": "tsc --noEmit"
+		"check": "tsc --noEmit",
+		"test": "bun test max.test.ts"
 	},
 	"publishConfig": {
 		"access": "public"
 	},
 	"dependencies": {
+		"oauth4webapi": "3.8.9",
 		"tinfoil": "2.0.0-rc.6"
 	},
 	"devDependencies": {

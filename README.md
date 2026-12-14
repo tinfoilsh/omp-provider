@@ -12,15 +12,17 @@ enclaves that even Tinfoil cannot read into.
    omp plugin install @tinfoilsh/omp-provider
    ```
 
-2. Start omp and set your API key:
+2. Start omp and connect your account:
 
    ```
    /login
    ```
 
-   Pick **Tinfoil** and paste your key from the
-   [Tinfoil dashboard](https://dash.tinfoil.sh). For headless use, set
-   `TINFOIL_API_KEY` instead.
+   Pick **Tinfoil**. Press Enter with an empty prompt and approve omp in
+   your browser to use Tinfoil Max. Unset `TINFOIL_API_KEY` before starting
+   omp because it overrides stored credentials. For pay-as-you-go access,
+   paste your key from the [Tinfoil dashboard](https://dash.tinfoil.sh)
+   or set `TINFOIL_API_KEY` for headless use.
 
 3. Pick a Tinfoil model with `/model`.
 
