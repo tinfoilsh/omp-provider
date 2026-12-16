@@ -66,5 +66,11 @@ export function loginMax(callbacks: OAuthLoginCallbacks) {
 
 export async function refreshMax(current: OAuthCredentials, signal?: AbortSignal) {
 	const response = await oauth.refreshTokenGrantRequest(SERVER, CLIENT, oauth.None(), current.refresh, tokenOptions(signal));
-	return credential(await oauth.processRefreshTokenResponse(SERVER, CLIENT, checkAllowance(response)));
+	try {
+		return credential(await oauth.processRefreshTokenResponse(SERVER, CLIENT, checkAllowance(response)));
+	} catch (error) {
+		if (!(error instanceof oauth.ResponseBodyError)) throw error;
+		// omp disables the credential when the message names the OAuth error, such as invalid_grant.
+		throw new Error(`Tinfoil Max sign-in ended (${error.error}). Run /login again.`, { cause: error });
+	}
 }
