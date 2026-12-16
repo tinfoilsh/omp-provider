@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { isDefinitiveOAuthFailure } from "@oh-my-pi/pi-ai/error/auth-classify";
 import { createHash } from "node:crypto";
 import { loginMax, refreshMax } from "./max.ts";
 
@@ -40,5 +41,17 @@ test("omp completes a browser grant and rotates its refresh token", async () => 
 	} finally {
 		globalThis.fetch = local;
 		controller.abort();
+	}
+});
+
+test("omp gives up on a renewal Tinfoil rejects and asks for a new sign-in", async () => {
+	const local = globalThis.fetch;
+	try {
+		globalThis.fetch = Object.assign(async () => Response.json({ error: "invalid_grant" }, { status: 400 }), { preconnect: local.preconnect });
+		const failure = await refreshMax({ access: "access-1", refresh: "refresh-1", expires: Date.now() }).catch(error => error);
+		expect(failure.message).toBe("Tinfoil Max sign-in ended (invalid_grant). Run /login again.");
+		expect(isDefinitiveOAuthFailure(failure.message)).toBe(true);
+	} finally {
+		globalThis.fetch = local;
 	}
 });
