@@ -474,11 +474,13 @@ export default function (pi: ExtensionAPI) {
 			);
 		}
 
-		const send = (verified: RouterHTTPClient) =>
-			verified.fetch(toEnclave(input, verified.baseURL), init).catch((error: unknown) => {
-				distrust(verified, error);
+		const send = (verified: RouterHTTPClient) => {
+			const since = epoch;
+			return verified.fetch(toEnclave(input, verified.baseURL), init).catch((error: unknown) => {
+				distrust(verified, error, since);
 				throw error;
 			});
+		};
 		try {
 			return await send(current.client);
 		} catch (error) {
@@ -697,9 +699,10 @@ export default function (pi: ExtensionAPI) {
 
 	// The client re-verifies by itself on expiry or a key change; if that fails attestation
 	// mid-session, treat it like a failed verification. Network errors leave the state alone.
-	const distrust = (verified: RouterHTTPClient, error: unknown) => {
+	const distrust = (verified: RouterHTTPClient, error: unknown, since: number) => {
 		if (findTinfoilError(error)?.category !== "attestation") return;
-		if (state.kind !== "verified" || state.client !== verified) return;
+		// A request from before a /tinfoil re-verification must not undo it.
+		if (since !== epoch || state.kind !== "verified" || state.client !== verified) return;
 		state = { kind: "failed", reason: errorMessage(error) };
 		lastAttemptAt = Date.now();
 		if (!ui) return;
