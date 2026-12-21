@@ -12,7 +12,7 @@ import { streamOpenAICompletions } from "@oh-my-pi/pi-ai/providers/openai-comple
 import { applyModelPatch } from "@oh-my-pi/pi-coding-agent/config/model-patch";
 import type { ExtensionAPI, ProviderModelConfig } from "@oh-my-pi/pi-coding-agent";
 // Resolves from this package's node_modules: omp does not rewrite this specifier.
-import { RouterHTTPClient } from "tinfoil";
+import { findTinfoilError, RouterHTTPClient } from "tinfoil";
 import { loginMax, refreshMax } from "./max.ts";
 
 /** The report of the verification the client relies on; the SDK exposes it only through `currentVerification()`. */
@@ -474,7 +474,11 @@ export default function (pi: ExtensionAPI) {
 			);
 		}
 
-		const send = (verified: RouterHTTPClient) => verified.fetch(toEnclave(input, verified.baseURL), init);
+		const send = (verified: RouterHTTPClient) =>
+			verified.fetch(toEnclave(input, verified.baseURL), init).catch((error: unknown) => {
+				distrust(verified, error);
+				throw error;
+			});
 		try {
 			return await send(current.client);
 		} catch (error) {
@@ -688,9 +692,29 @@ export default function (pi: ExtensionAPI) {
 		return undefined;
 	};
 
+	/** The latest context omp handed us, for a state change that happens outside an event. */
+	let ui: StatusContext | undefined;
+
+	// The client re-verifies by itself on expiry or a key change; if that fails attestation
+	// mid-session, treat it like a failed verification. Network errors leave the state alone.
+	const distrust = (verified: RouterHTTPClient, error: unknown) => {
+		if (findTinfoilError(error)?.category !== "attestation") return;
+		if (state.kind !== "verified" || state.client !== verified) return;
+		state = { kind: "failed", reason: errorMessage(error) };
+		lastAttemptAt = Date.now();
+		if (!ui) return;
+		// A stale context must not replace the error this request reports.
+		try {
+			showStatus(ui);
+			const problem = warning();
+			if (problem && usesTinfoil(ui)) ui.ui.notify(problem.message, problem.level);
+		} catch {}
+	};
+
 	pi.registerCommand(PROVIDER_ID, {
 		description: "Verify the Tinfoil enclave and show the verification document",
 		handler: async (_args, ctx) => {
+			ui = ctx as unknown as StatusContext;
 			await ensureVerified(true);
 
 			const verification = verificationOf();
@@ -709,11 +733,13 @@ export default function (pi: ExtensionAPI) {
 
 	// omp has no model_select event, so refresh at the points the model can change.
 	pi.on("turn_start", async (_event, ctx) => {
-		showStatus(ctx as unknown as StatusContext);
+		ui = ctx as unknown as StatusContext;
+		showStatus(ui);
 	});
 
 	pi.on("session_start", async (_event, ctx) => {
 		const status = ctx as unknown as StatusContext;
+		ui = status;
 		showStatus(status);
 		if (!usesTinfoil(status)) return;
 
