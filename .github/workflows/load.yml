@@ -45,9 +45,9 @@ jobs:
     timeout-minutes: 15
     env:
       # Models are only offered when a key is present. Deliberately not a real
-      # one: listing models makes no API call, and nothing in this workflow
-      # should be able to spend money or reach an enclave with real credentials.
-      TINFOIL_API_KEY: tk_not_a_real_key_models_only
+      # one: Tinfoil rejecting it is the request assertion, and nothing in this
+      # workflow should be able to spend money with real credentials.
+      TINFOIL_API_KEY: tk_not_a_real_key
     steps:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -108,6 +108,14 @@ jobs:
           printf '%s\n' "$out"
           printf '%s\n' "$out" | grep -qE 'tinfoil \([1-9][0-9]*\)'
 
+      # The models sit at a host that never resolves, so only the verified fetch
+      # can reach Tinfoil: its rejection of the fake key proves the route.
+      - name: A request goes through the verified client
+        run: |
+          out=$(omp -p "Reply with the single word pong" --model tinfoil/gpt-oss-120b --no-session </dev/null 2>&1 || true)
+          printf '%s\n' "$out"
+          printf '%s\n' "$out" | grep -q 'Incorrect API key'
+
   # What users actually have. Between a fix landing on main and a release, this
   # is the only leg that still reports the break they are hitting.
   published:
@@ -117,9 +125,9 @@ jobs:
     timeout-minutes: 15
     env:
       # Models are only offered when a key is present. Deliberately not a real
-      # one: listing models makes no API call, and nothing in this workflow
-      # should be able to spend money or reach an enclave with real credentials.
-      TINFOIL_API_KEY: tk_not_a_real_key_models_only
+      # one: Tinfoil rejecting it is the request assertion, and nothing in this
+      # workflow should be able to spend money with real credentials.
+      TINFOIL_API_KEY: tk_not_a_real_key
     steps:
       # `omp plugin install <package>` shells out to bun to fetch from the
       # registry, and a GitHub runner has no bun. The tree legs do not need it:
@@ -152,6 +160,14 @@ jobs:
           out=$(omp models tinfoil 2>&1 || true)
           printf '%s\n' "$out"
           printf '%s\n' "$out" | grep -qE 'tinfoil \([1-9][0-9]*\)'
+
+      # The models sit at a host that never resolves, so only the verified fetch
+      # can reach Tinfoil: its rejection of the fake key proves the route.
+      - name: A request goes through the verified client
+        run: |
+          out=$(omp -p "Reply with the single word pong" --model tinfoil/gpt-oss-120b --no-session </dev/null 2>&1 || true)
+          printf '%s\n' "$out"
+          printf '%s\n' "$out" | grep -q 'Incorrect API key'
 
   # A scheduled failure has to reach a person. A new issue emails repo watchers;
   # a continuing failure comments rather than opening another one.
