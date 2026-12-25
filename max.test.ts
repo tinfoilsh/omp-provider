@@ -84,6 +84,16 @@ test("omp includes the reset time on 429 allowance errors from resets_at or Retr
 		expect(fromHeader.message).toBe("Tinfoil subscription usage limit reached. Resets in 30m (2026-12-25 16:00 UTC). Check your allowance in Billing.");
 
 		globalThis.fetch = Object.assign(
+			async () => new Response("rate limited", {
+				status: 429,
+				headers: { "Retry-After": "37" },
+			}),
+			{ preconnect: local.preconnect },
+		);
+		const fromSecondsHeader = await refreshMax(grant).catch(error => error);
+		expect(fromSecondsHeader.message).toBe("Tinfoil subscription usage limit reached. Resets in 37s (2026-12-25 15:30:37 UTC). Check your allowance in Billing.");
+
+		globalThis.fetch = Object.assign(
 			async () => new Response("", { status: 429 }),
 			{ preconnect: local.preconnect },
 		);

@@ -16,6 +16,7 @@ const SECONDS_PER_MINUTE = 60;
 const MINUTES_PER_HOUR = 60;
 const MINUTES_PER_DAY = 24 * MINUTES_PER_HOUR;
 const ISO_UTC_MINUTES_LENGTH = 16;
+const ISO_UTC_SECONDS_LENGTH = 19;
 
 function tokenOptions(signal?: AbortSignal) {
 	const timeout = AbortSignal.timeout(TOKEN_TIMEOUT_MS);
@@ -46,7 +47,8 @@ function formatDuration(remainingMs: number): string {
 }
 
 function formatResetUtc(date: Date): string {
-	return `${date.toISOString().slice(0, ISO_UTC_MINUTES_LENGTH).replace("T", " ")} UTC`;
+	const length = date.getUTCSeconds() === 0 ? ISO_UTC_MINUTES_LENGTH : ISO_UTC_SECONDS_LENGTH;
+	return `${date.toISOString().slice(0, length).replace("T", " ")} UTC`;
 }
 
 async function parseResetTime(response: Response): Promise<Date | undefined> {
