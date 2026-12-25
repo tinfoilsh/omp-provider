@@ -578,14 +578,14 @@ export default function (pi: ExtensionAPI) {
 			getApiKey: credentials => credentials.access,
 			async login(callbacks) {
 				const entered = await callbacks.onPrompt({
-					message: `Press Enter to sign in with Tinfoil Max, or paste an API key from ${DASHBOARD_URL}`,
+					message: `Press Enter to sign in with Tinfoil Pro, or paste an API key from ${DASHBOARD_URL}`,
 					allowEmpty: true,
 					secret: true,
 				});
 				if (callbacks.signal?.aborted) throw new Error("Tinfoil login cancelled");
 
 				const apiKey = entered.trim();
-				if (!apiKey && envApiKey()) throw new Error(`Unset ${API_KEY_ENV} and restart omp to use Tinfoil Max.`);
+				if (!apiKey && envApiKey()) throw new Error(`Unset ${API_KEY_ENV} and restart omp to use Tinfoil Pro.`);
 
 				// Verify the enclave, not the key: Tinfoil has no key-check endpoint, and an
 				// invalid key surfaces as a 401 on first use. Forced, so a stale failure in

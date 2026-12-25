@@ -49,9 +49,48 @@ test("omp gives up on a renewal Tinfoil rejects and asks for a new sign-in", asy
 	try {
 		globalThis.fetch = Object.assign(async () => Response.json({ error: "invalid_grant" }, { status: 400 }), { preconnect: local.preconnect });
 		const failure = await refreshMax({ access: "access-1", refresh: "refresh-1", expires: Date.now() }).catch(error => error);
-		expect(failure.message).toBe("Tinfoil Max sign-in ended (invalid_grant). Run /login again.");
+		expect(failure.message).toBe("Tinfoil Pro sign-in ended (invalid_grant). Run /login again.");
 		expect(isDefinitiveOAuthFailure(failure.message)).toBe(true);
 	} finally {
+		globalThis.fetch = local;
+	}
+});
+
+test("omp includes the reset time on 429 allowance errors from resets_at or Retry-After", async () => {
+	const local = globalThis.fetch;
+	const originalNow = Date.now;
+	const grant = { access: "access-1", refresh: "refresh-1", expires: 0 };
+	try {
+		Date.now = () => Date.parse("2026-12-25T15:30:00Z");
+
+		globalThis.fetch = Object.assign(
+			async () => Response.json(
+				{ error: "temporarily_unavailable", resets_at: "2026-12-25T17:45:00Z" },
+				{ status: 429, headers: { "Retry-After": "60" } },
+			),
+			{ preconnect: local.preconnect },
+		);
+		const fromBody = await refreshMax(grant).catch(error => error);
+		expect(fromBody.message).toBe("Tinfoil subscription usage limit reached. Resets in 2h 15m (2026-12-25 17:45 UTC). Check your allowance in Billing.");
+
+		globalThis.fetch = Object.assign(
+			async () => new Response("rate limited", {
+				status: 429,
+				headers: { "Retry-After": "1800" },
+			}),
+			{ preconnect: local.preconnect },
+		);
+		const fromHeader = await refreshMax(grant).catch(error => error);
+		expect(fromHeader.message).toBe("Tinfoil subscription usage limit reached. Resets in 30m (2026-12-25 16:00 UTC). Check your allowance in Billing.");
+
+		globalThis.fetch = Object.assign(
+			async () => new Response("", { status: 429 }),
+			{ preconnect: local.preconnect },
+		);
+		const fallback = await refreshMax(grant).catch(error => error);
+		expect(fallback.message).toBe("Tinfoil subscription usage limit reached. Check your allowance in Billing.");
+	} finally {
+		Date.now = originalNow;
 		globalThis.fetch = local;
 	}
 });

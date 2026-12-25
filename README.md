@@ -19,10 +19,10 @@ enclaves that even Tinfoil cannot read into.
    ```
 
    Pick **Tinfoil**, then press Enter to approve omp in your browser with
-   your Tinfoil Max account, or paste an API key from the
-   [Tinfoil dashboard](https://dash.tinfoil.sh). omp renews a Max sign-in on
-   its own. Sign-in needs a browser on the same machine as omp, so over SSH
-   or for headless use, set `TINFOIL_API_KEY` instead.
+   your Tinfoil Pro or Ultra account, or paste an API key from the
+   [Tinfoil dashboard](https://dash.tinfoil.sh). omp renews a subscription
+   sign-in on its own. Sign-in needs a browser on the same machine as omp,
+   so over SSH or for headless use, set `TINFOIL_API_KEY` instead.
 
 3. Pick a Tinfoil model with `/model`.
 
@@ -44,5 +44,5 @@ plaintext prompt logs and continue.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `TINFOIL_API_KEY` | _(none)_ | Your `tk_…` key, for headless workflows. Not needed if you use `/login`. Overrides a stored key or Max sign-in. |
+| `TINFOIL_API_KEY` | _(none)_ | Your `tk_…` key, for headless workflows. Not needed if you use `/login`. Overrides a stored key or subscription sign-in. |
 | `TINFOIL_ALLOW_REQ_DEBUG` | _(unset)_ | Set to `1` to allow requests while `PI_REQ_DEBUG=1`, which writes your prompts to disk in the clear. |

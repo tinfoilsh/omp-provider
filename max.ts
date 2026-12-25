@@ -11,6 +11,11 @@ const SERVER = {
 const CALLBACK = { preferredPort: 0, callbackHostname: "127.0.0.1", callbackPath: "/oauth/callback" };
 const TOKEN_TIMEOUT_MS = 15_000;
 const MS_PER_SECOND = 1000;
+const HTTP_TOO_MANY_REQUESTS = 429;
+const SECONDS_PER_MINUTE = 60;
+const MINUTES_PER_HOUR = 60;
+const MINUTES_PER_DAY = 24 * MINUTES_PER_HOUR;
+const ISO_UTC_MINUTES_LENGTH = 16;
 
 function tokenOptions(signal?: AbortSignal) {
 	const timeout = AbortSignal.timeout(TOKEN_TIMEOUT_MS);
@@ -28,9 +33,52 @@ function credential(tokens: oauth.TokenEndpointResponse): OAuthCredentials {
 	};
 }
 
-function checkAllowance(response: Response) {
-	if (response.status === 429) throw new Error("Tinfoil Max usage limit reached. Check your allowance in Billing.");
-	return response;
+function formatDuration(remainingMs: number): string {
+	const totalSeconds = Math.max(1, Math.ceil(remainingMs / MS_PER_SECOND));
+	if (totalSeconds < SECONDS_PER_MINUTE) return `${totalSeconds}s`;
+	const totalMinutes = Math.ceil(totalSeconds / SECONDS_PER_MINUTE);
+	const days = Math.floor(totalMinutes / MINUTES_PER_DAY);
+	const hours = Math.floor((totalMinutes % MINUTES_PER_DAY) / MINUTES_PER_HOUR);
+	const minutes = totalMinutes % MINUTES_PER_HOUR;
+	if (days > 0) return hours > 0 ? `${days}d ${hours}h` : `${days}d`;
+	if (hours > 0) return minutes > 0 ? `${hours}h ${minutes}m` : `${hours}h`;
+	return `${minutes}m`;
+}
+
+function formatResetUtc(date: Date): string {
+	return `${date.toISOString().slice(0, ISO_UTC_MINUTES_LENGTH).replace("T", " ")} UTC`;
+}
+
+async function parseResetTime(response: Response): Promise<Date | undefined> {
+	try {
+		const body = (await response.json()) as { resets_at?: unknown } | null;
+		if (body && typeof body.resets_at === "string") {
+			const parsed = Date.parse(body.resets_at);
+			if (Number.isFinite(parsed)) return new Date(parsed);
+		}
+	} catch {
+		// Fall back to Retry-After header when the body is empty or not JSON.
+	}
+	const retryAfter = response.headers.get("retry-after")?.trim();
+	if (!retryAfter) return undefined;
+	if (/^\d+$/.test(retryAfter)) {
+		const seconds = Number(retryAfter);
+		if (Number.isFinite(seconds)) return new Date(Date.now() + seconds * MS_PER_SECOND);
+	}
+	const parsed = Date.parse(retryAfter);
+	return Number.isFinite(parsed) ? new Date(parsed) : undefined;
+}
+
+async function checkAllowance(response: Response) {
+	if (response.status !== HTTP_TOO_MANY_REQUESTS) return response;
+	const resetAt = await parseResetTime(response);
+	if (!resetAt) {
+		throw new Error("Tinfoil subscription usage limit reached. Check your allowance in Billing.");
+	}
+	const remainingMs = resetAt.getTime() - Date.now();
+	const utc = formatResetUtc(resetAt);
+	const when = remainingMs > 0 ? `in ${formatDuration(remainingMs)} (${utc})` : `at ${utc}`;
+	throw new Error(`Tinfoil subscription usage limit reached. Resets ${when}. Check your allowance in Billing.`);
 }
 
 class MaxLogin extends OAuthCallbackFlow {
@@ -47,7 +95,7 @@ class MaxLogin extends OAuthCallbackFlow {
 			code_challenge_method: "S256",
 			state,
 		}).toString();
-		return { url: url.href, instructions: "Approve omp in your browser with your Tinfoil Max account." };
+		return { url: url.href, instructions: "Approve omp in your browser with your Tinfoil Pro or Ultra account." };
 	}
 
 	async exchangeToken(code: string, state: string, redirectUri: string) {
@@ -56,7 +104,7 @@ class MaxLogin extends OAuthCallbackFlow {
 		const response = await oauth.authorizationCodeGrantRequest(
 			SERVER, CLIENT, oauth.None(), params, redirectUri, this.verifier, tokenOptions(this.ctrl.signal),
 		);
-		return credential(await oauth.processAuthorizationCodeResponse(SERVER, CLIENT, checkAllowance(response)));
+		return credential(await oauth.processAuthorizationCodeResponse(SERVER, CLIENT, await checkAllowance(response)));
 	}
 }
 
@@ -67,10 +115,10 @@ export function loginMax(callbacks: OAuthLoginCallbacks) {
 export async function refreshMax(current: OAuthCredentials, signal?: AbortSignal) {
 	const response = await oauth.refreshTokenGrantRequest(SERVER, CLIENT, oauth.None(), current.refresh, tokenOptions(signal));
 	try {
-		return credential(await oauth.processRefreshTokenResponse(SERVER, CLIENT, checkAllowance(response)));
+		return credential(await oauth.processRefreshTokenResponse(SERVER, CLIENT, await checkAllowance(response)));
 	} catch (error) {
 		if (!(error instanceof oauth.ResponseBodyError)) throw error;
 		// omp disables the credential when the message names the OAuth error, such as invalid_grant.
-		throw new Error(`Tinfoil Max sign-in ended (${error.error}). Run /login again.`, { cause: error });
+		throw new Error(`Tinfoil Pro sign-in ended (${error.error}). Run /login again.`, { cause: error });
 	}
 }
