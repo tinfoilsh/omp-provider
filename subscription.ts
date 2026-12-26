@@ -31,11 +31,12 @@ const NO_EXPIRATION = Date.parse("9999-12-31T23:59:59Z");
 function loginCredential(tokens: oauth.TokenEndpointResponse): OAuthCredentials {
 	if (tokens.billing !== CREDIT_BILLING) return credential(tokens);
 	if (tokens.token_type !== "bearer" || !tokens.access_token.startsWith(API_KEY_PREFIX) ||
+		typeof tokens.account_id !== "string" || !tokens.account_id ||
 		tokens.refresh_token !== undefined || (tokens.expires_in !== undefined && tokens.expires_in <= 0)) {
 		throw new Error("Invalid Tinfoil API credit grant.");
 	}
 	return {
-		access: tokens.access_token, refresh: "",
+		access: tokens.access_token, refresh: "", accountId: tokens.account_id,
 		expires: tokens.expires_in === undefined ? NO_EXPIRATION : Date.now() + tokens.expires_in * MS_PER_SECOND,
 	};
 }
@@ -134,6 +135,10 @@ export function loginSubscription(callbacks: OAuthLoginCallbacks) {
 }
 
 export async function refreshSubscription(current: OAuthCredentials, signal?: AbortSignal) {
+	if (!current.refresh) {
+		if (current.expires > Date.now()) return current;
+		throw new Error("Tinfoil sign-in ended (invalid_grant). Run /login again.");
+	}
 	const response = await oauth.refreshTokenGrantRequest(SERVER, CLIENT, oauth.None(), current.refresh, tokenOptions(signal));
 	try {
 		return credential(await oauth.processRefreshTokenResponse(SERVER, CLIENT, await checkAllowance(response)));

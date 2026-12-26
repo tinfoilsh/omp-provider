@@ -596,9 +596,7 @@ export default function (pi: ExtensionAPI) {
 					throw new Error(`Tinfoil enclave verification failed: ${reasonOf(verified)} See ${HELP_URL}`);
 				}
 
-				if (apiKey) return apiKey;
-				const grant = await loginSubscription(callbacks);
-				return grant.refresh ? grant : grant.access;
+				return apiKey || loginSubscription(callbacks);
 			},
 		},
 		/**

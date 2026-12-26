@@ -13,7 +13,7 @@ test.each(["subscription", "api_credits"])("omp honors the %s browser grant", as
 			expect(String(endpoint)).toBe("https://api.tinfoil.sh/oauth/token");
 			forms.push(new URLSearchParams(String(init?.body)));
 			if (billing === "api_credits") {
-				return Response.json({ token_type: "Bearer", billing, access_token: "tk_test_credits" });
+				return Response.json({ token_type: "Bearer", billing, account_id: "user_omp", access_token: "tk_test_credits" });
 			}
 			return Response.json({
 				access_token: `access-${forms.length}`, refresh_token: `refresh-${forms.length}`,
@@ -42,6 +42,9 @@ test.each(["subscription", "api_credits"])("omp honors the %s browser grant", as
 		if (billing === "api_credits") {
 			expect(grant.refresh).toBe("");
 			expect(grant.access).toBe("tk_test_credits");
+			expect(grant.accountId).toBe("user_omp");
+			await expect(refreshSubscription({ ...grant, expires: 0 })).rejects.toThrow("invalid_grant");
+			expect(forms).toHaveLength(1);
 			return;
 		}
 		const next = await refreshSubscription(grant);
