@@ -83,7 +83,7 @@ async function checkAllowance(response: Response) {
 	throw new Error(`Tinfoil subscription usage limit reached. Resets ${when}. Check your allowance in Billing.`);
 }
 
-class MaxLogin extends OAuthCallbackFlow {
+class SubscriptionLogin extends OAuthCallbackFlow {
 	readonly verifier = oauth.generateRandomCodeVerifier();
 
 	async generateAuthUrl(state: string, redirectUri: string) {
@@ -110,17 +110,17 @@ class MaxLogin extends OAuthCallbackFlow {
 	}
 }
 
-export function loginMax(callbacks: OAuthLoginCallbacks) {
-	return new MaxLogin({ ...callbacks, onManualCodeInput: undefined }, CALLBACK).login();
+export function loginSubscription(callbacks: OAuthLoginCallbacks) {
+	return new SubscriptionLogin({ ...callbacks, onManualCodeInput: undefined }, CALLBACK).login();
 }
 
-export async function refreshMax(current: OAuthCredentials, signal?: AbortSignal) {
+export async function refreshSubscription(current: OAuthCredentials, signal?: AbortSignal) {
 	const response = await oauth.refreshTokenGrantRequest(SERVER, CLIENT, oauth.None(), current.refresh, tokenOptions(signal));
 	try {
 		return credential(await oauth.processRefreshTokenResponse(SERVER, CLIENT, await checkAllowance(response)));
 	} catch (error) {
 		if (!(error instanceof oauth.ResponseBodyError)) throw error;
 		// omp disables the credential when the message names the OAuth error, such as invalid_grant.
-		throw new Error(`Tinfoil Pro sign-in ended (${error.error}). Run /login again.`, { cause: error });
+		throw new Error(`Tinfoil sign-in ended (${error.error}). Run /login again.`, { cause: error });
 	}
 }

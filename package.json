@@ -33,7 +33,7 @@
 		"@oh-my-pi/pi-coding-agent": "^18 || ^19"
 	},
 	"files": [
-		"max.ts",
+		"subscription.ts",
 		"tinfoil.ts",
 		"README.md",
 		"LICENSE"
@@ -41,7 +41,7 @@
 	"scripts": {
 		"build": "echo 'nothing to build'",
 		"check": "tsc --noEmit",
-		"test": "bun test max.test.ts"
+		"test": "bun test subscription.test.ts"
 	},
 	"publishConfig": {
 		"access": "public"
