@@ -1,6 +1,6 @@
 {
 	"name": "@tinfoilsh/omp-provider",
-	"version": "0.3.1",
+	"version": "0.3.2",
 	"description": "Verifiably-private models from Tinfoil secure enclaves, for the omp coding agent",
 	"type": "module",
 	"license": "Apache-2.0",
@@ -33,7 +33,7 @@
 		"@oh-my-pi/pi-coding-agent": "^18 || ^19"
 	},
 	"files": [
-		"max.ts",
+		"subscription.ts",
 		"tinfoil.ts",
 		"README.md",
 		"LICENSE"
@@ -41,7 +41,7 @@
 	"scripts": {
 		"build": "echo 'nothing to build'",
 		"check": "tsc --noEmit",
-		"test": "bun test max.test.ts"
+		"test": "bun test subscription.test.ts"
 	},
 	"publishConfig": {
 		"access": "public"

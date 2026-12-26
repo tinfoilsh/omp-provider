@@ -13,7 +13,7 @@ import { applyModelPatch } from "@oh-my-pi/pi-coding-agent/config/model-patch";
 import type { ExtensionAPI, ProviderModelConfig } from "@oh-my-pi/pi-coding-agent";
 // Resolves from this package's node_modules: omp does not rewrite this specifier.
 import { findTinfoilError, RouterHTTPClient } from "tinfoil";
-import { loginMax, refreshMax } from "./max.ts";
+import { loginSubscription, refreshSubscription } from "./subscription.ts";
 
 /** The report of the verification the client relies on; the SDK exposes it only through `currentVerification()`. */
 type Verification = NonNullable<ReturnType<RouterHTTPClient["currentVerification"]>>;
@@ -574,18 +574,18 @@ export default function (pi: ExtensionAPI) {
 		 */
 		oauth: {
 			name: "Tinfoil",
-			refreshToken: refreshMax,
+			refreshToken: refreshSubscription,
 			getApiKey: credentials => credentials.access,
 			async login(callbacks) {
 				const entered = await callbacks.onPrompt({
-					message: `Press Enter to sign in with Tinfoil Pro or Ultra, or paste an API key from ${DASHBOARD_URL}`,
+					message: `Press Enter to sign in with Tinfoil, or paste an API key from ${DASHBOARD_URL}`,
 					allowEmpty: true,
 					secret: true,
 				});
 				if (callbacks.signal?.aborted) throw new Error("Tinfoil login cancelled");
 
 				const apiKey = entered.trim();
-				if (!apiKey && envApiKey()) throw new Error(`Unset ${API_KEY_ENV} and restart omp to use Tinfoil Pro or Ultra.`);
+				if (!apiKey && envApiKey()) throw new Error(`Unset ${API_KEY_ENV} and restart omp to use your Tinfoil subscription.`);
 
 				// Verify the enclave, not the key: Tinfoil has no key-check endpoint, and an
 				// invalid key surfaces as a 401 on first use. Forced, so a stale failure in
@@ -596,7 +596,7 @@ export default function (pi: ExtensionAPI) {
 					throw new Error(`Tinfoil enclave verification failed: ${reasonOf(verified)} See ${HELP_URL}`);
 				}
 
-				return apiKey || loginMax(callbacks);
+				return apiKey || loginSubscription(callbacks);
 			},
 		},
 		/**

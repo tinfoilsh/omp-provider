@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { isDefinitiveOAuthFailure } from "@oh-my-pi/pi-ai/error/auth-classify";
 import { createHash } from "node:crypto";
-import { loginMax, refreshMax } from "./max.ts";
+import { loginSubscription, refreshSubscription } from "./subscription.ts";
 
 test("omp completes a browser grant and rotates its refresh token", async () => {
 	const local = globalThis.fetch;
@@ -17,7 +17,7 @@ test("omp completes a browser grant and rotates its refresh token", async () => 
 				token_type: "Bearer", expires_in: 900,
 			});
 		}, { preconnect: local.preconnect });
-		const login = loginMax({
+		const login = loginSubscription({
 			onAuth: ({ url }) => launch.resolve(url),
 			onPrompt: async () => { throw new Error("unexpected prompt"); },
 			signal: controller.signal,
@@ -34,7 +34,7 @@ test("omp completes a browser grant and rotates its refresh token", async () => 
 		expect(forms[0].get("code")).toBe("grant");
 		expect(forms[0].get("redirect_uri")).toBe(redirect.href);
 		expect(createHash("sha256").update(forms[0].get("code_verifier")!).digest("base64url")).toBe(url.searchParams.get("code_challenge"));
-		const next = await refreshMax(grant);
+		const next = await refreshSubscription(grant);
 		expect(forms[1].get("refresh_token")).toBe("refresh-1");
 		expect(next.access).toBe("access-2");
 		expect(next.refresh).toBe("refresh-2");
@@ -48,8 +48,8 @@ test("omp gives up on a renewal Tinfoil rejects and asks for a new sign-in", asy
 	const local = globalThis.fetch;
 	try {
 		globalThis.fetch = Object.assign(async () => Response.json({ error: "invalid_grant" }, { status: 400 }), { preconnect: local.preconnect });
-		const failure = await refreshMax({ access: "access-1", refresh: "refresh-1", expires: Date.now() }).catch(error => error);
-		expect(failure.message).toBe("Tinfoil Pro sign-in ended (invalid_grant). Run /login again.");
+		const failure = await refreshSubscription({ access: "access-1", refresh: "refresh-1", expires: Date.now() }).catch(error => error);
+		expect(failure.message).toBe("Tinfoil sign-in ended (invalid_grant). Run /login again.");
 		expect(isDefinitiveOAuthFailure(failure.message)).toBe(true);
 	} finally {
 		globalThis.fetch = local;
@@ -70,7 +70,7 @@ test("omp includes the reset time on 429 allowance errors from resets_at or Retr
 			),
 			{ preconnect: local.preconnect },
 		);
-		const fromBody = await refreshMax(grant).catch(error => error);
+		const fromBody = await refreshSubscription(grant).catch(error => error);
 		expect(fromBody.message).toBe("Tinfoil subscription usage limit reached. Resets in 2h 15m (2026-12-25 17:45 UTC). Check your allowance in Billing.");
 
 		globalThis.fetch = Object.assign(
@@ -80,7 +80,7 @@ test("omp includes the reset time on 429 allowance errors from resets_at or Retr
 			}),
 			{ preconnect: local.preconnect },
 		);
-		const fromHeader = await refreshMax(grant).catch(error => error);
+		const fromHeader = await refreshSubscription(grant).catch(error => error);
 		expect(fromHeader.message).toBe("Tinfoil subscription usage limit reached. Resets in 30m (2026-12-25 16:00 UTC). Check your allowance in Billing.");
 
 		globalThis.fetch = Object.assign(
@@ -90,14 +90,14 @@ test("omp includes the reset time on 429 allowance errors from resets_at or Retr
 			}),
 			{ preconnect: local.preconnect },
 		);
-		const fromSecondsHeader = await refreshMax(grant).catch(error => error);
+		const fromSecondsHeader = await refreshSubscription(grant).catch(error => error);
 		expect(fromSecondsHeader.message).toBe("Tinfoil subscription usage limit reached. Resets in 37s (2026-12-25 15:30:37 UTC). Check your allowance in Billing.");
 
 		globalThis.fetch = Object.assign(
 			async () => new Response("", { status: 429 }),
 			{ preconnect: local.preconnect },
 		);
-		const fallback = await refreshMax(grant).catch(error => error);
+		const fallback = await refreshSubscription(grant).catch(error => error);
 		expect(fallback.message).toBe("Tinfoil subscription usage limit reached. Check your allowance in Billing.");
 	} finally {
 		Date.now = originalNow;

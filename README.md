@@ -12,7 +12,8 @@ enclaves that even Tinfoil cannot read into.
    omp plugin install @tinfoilsh/omp-provider
    ```
 
-2. Start omp and sign in:
+2. For subscription sign-in, unset `TINFOIL_API_KEY` before starting omp.
+   In omp, run:
 
    ```
    /login
