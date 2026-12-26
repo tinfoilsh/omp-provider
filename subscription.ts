@@ -23,8 +23,25 @@ function tokenOptions(signal?: AbortSignal) {
 	return { signal: signal ? AbortSignal.any([signal, timeout]) : timeout };
 }
 
+const BILLING_CHOICE = "choose";
+const CREDIT_BILLING = "api_credits";
+const API_KEY_PREFIX = "tk_";
+const NO_EXPIRATION = Date.parse("9999-12-31T23:59:59Z");
+
+function loginCredential(tokens: oauth.TokenEndpointResponse): OAuthCredentials {
+	if (tokens.billing !== CREDIT_BILLING) return credential(tokens);
+	if (tokens.token_type !== "bearer" || !tokens.access_token.startsWith(API_KEY_PREFIX) ||
+		tokens.refresh_token !== undefined || (tokens.expires_in !== undefined && tokens.expires_in <= 0)) {
+		throw new Error("Invalid Tinfoil API credit grant.");
+	}
+	return {
+		access: tokens.access_token, refresh: "",
+		expires: tokens.expires_in === undefined ? NO_EXPIRATION : Date.now() + tokens.expires_in * MS_PER_SECOND,
+	};
+}
+
 function credential(tokens: oauth.TokenEndpointResponse): OAuthCredentials {
-	if (!tokens.refresh_token || !tokens.expires_in || tokens.token_type !== "bearer") {
+	if (tokens.access_token.startsWith(API_KEY_PREFIX) || !tokens.refresh_token || !tokens.expires_in || tokens.token_type !== "bearer") {
 		throw new Error("Tinfoil returned incomplete credentials. Run /login again.");
 	}
 	return {
@@ -91,22 +108,24 @@ class SubscriptionLogin extends OAuthCallbackFlow {
 		url.search = new URLSearchParams({
 			client_id: CLIENT.client_id,
 			response_type: "code",
+			billing: BILLING_CHOICE,
 			scope: "inference:api offline_access",
 			redirect_uri: redirectUri,
 			code_challenge: await oauth.calculatePKCECodeChallenge(this.verifier),
 			code_challenge_method: "S256",
 			state,
 		}).toString();
-		return { url: url.href, instructions: "Approve omp in your browser with your Tinfoil Pro or Ultra account." };
+		return { url: url.href, instructions: "Choose how to pay for omp in your browser and approve access." };
 	}
 
 	async exchangeToken(code: string, state: string, redirectUri: string) {
 		// omp passes only callbacks that match the state of this loopback listener.
 		const params = oauth.validateAuthResponse(SERVER, CLIENT, new URLSearchParams({ code, state }), state);
 		const response = await oauth.authorizationCodeGrantRequest(
-			SERVER, CLIENT, oauth.None(), params, redirectUri, this.verifier, tokenOptions(this.ctrl.signal),
+			SERVER, CLIENT, oauth.None(), params, redirectUri, this.verifier,
+			{ ...tokenOptions(this.ctrl.signal), additionalParameters: { billing: BILLING_CHOICE } },
 		);
-		return credential(await oauth.processAuthorizationCodeResponse(SERVER, CLIENT, await checkAllowance(response)));
+		return loginCredential(await oauth.processAuthorizationCodeResponse(SERVER, CLIENT, await checkAllowance(response)));
 	}
 }
 

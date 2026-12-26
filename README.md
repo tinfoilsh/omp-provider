@@ -12,15 +12,16 @@ enclaves that even Tinfoil cannot read into.
    omp plugin install @tinfoilsh/omp-provider
    ```
 
-2. For subscription sign-in, unset `TINFOIL_API_KEY` before starting omp.
+2. For browser sign-in, unset `TINFOIL_API_KEY` before starting omp.
    In omp, run:
 
    ```
    /login
    ```
 
-   Pick **Tinfoil**, then press Enter to approve omp in your browser with
-   your Tinfoil Pro or Ultra account, or paste an API key from the
+   Pick **Tinfoil**, then press Enter to choose **API credits** or your
+   Pro or Ultra subscription in your browser. You can set a spend limit
+   and expiration for the new API key. You can also paste a key from the
    [Tinfoil dashboard](https://dash.tinfoil.sh). omp renews a subscription
    sign-in on its own. Sign-in needs a browser on the same machine as omp,
    so over SSH or for headless use, set `TINFOIL_API_KEY` instead.

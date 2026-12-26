@@ -585,7 +585,7 @@ export default function (pi: ExtensionAPI) {
 				if (callbacks.signal?.aborted) throw new Error("Tinfoil login cancelled");
 
 				const apiKey = entered.trim();
-				if (!apiKey && envApiKey()) throw new Error(`Unset ${API_KEY_ENV} and restart omp to use your Tinfoil subscription.`);
+				if (!apiKey && envApiKey()) throw new Error(`Unset ${API_KEY_ENV} and restart omp to sign in with Tinfoil.`);
 
 				// Verify the enclave, not the key: Tinfoil has no key-check endpoint, and an
 				// invalid key surfaces as a 401 on first use. Forced, so a stale failure in
@@ -596,7 +596,9 @@ export default function (pi: ExtensionAPI) {
 					throw new Error(`Tinfoil enclave verification failed: ${reasonOf(verified)} See ${HELP_URL}`);
 				}
 
-				return apiKey || loginSubscription(callbacks);
+				if (apiKey) return apiKey;
+				const grant = await loginSubscription(callbacks);
+				return grant.refresh ? grant : grant.access;
 			},
 		},
 		/**
