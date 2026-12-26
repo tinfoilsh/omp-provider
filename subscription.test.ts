@@ -3,7 +3,7 @@ import { isDefinitiveOAuthFailure } from "@oh-my-pi/pi-ai/error/auth-classify";
 import { createHash } from "node:crypto";
 import { loginSubscription, refreshSubscription } from "./subscription.ts";
 
-test("omp completes a browser grant and rotates its refresh token", async () => {
+test.each(["subscription", "api_credits"])("omp honors the %s browser grant", async billing => {
 	const local = globalThis.fetch;
 	const forms: URLSearchParams[] = [];
 	const controller = new AbortController();
@@ -12,6 +12,9 @@ test("omp completes a browser grant and rotates its refresh token", async () => 
 		globalThis.fetch = Object.assign(async (endpoint: RequestInfo | URL, init?: RequestInit) => {
 			expect(String(endpoint)).toBe("https://api.tinfoil.sh/oauth/token");
 			forms.push(new URLSearchParams(String(init?.body)));
+			if (billing === "api_credits") {
+				return Response.json({ token_type: "Bearer", billing, account_id: "user_omp", access_token: "tk_test_credits" });
+			}
 			return Response.json({
 				access_token: `access-${forms.length}`, refresh_token: `refresh-${forms.length}`,
 				token_type: "Bearer", expires_in: 900,
@@ -23,6 +26,7 @@ test("omp completes a browser grant and rotates its refresh token", async () => 
 			signal: controller.signal,
 		});
 		const url = new URL(await launch.promise);
+		expect(url.searchParams.get("billing")).toBe("choose");
 		const redirect = new URL(url.searchParams.get("redirect_uri")!);
 		expect(redirect.hostname).toBe("127.0.0.1");
 		expect(redirect.pathname).toBe("/oauth/callback");
@@ -30,10 +34,21 @@ test("omp completes a browser grant and rotates its refresh token", async () => 
 		expect(forms).toHaveLength(0);
 		await local(`${redirect}?state=${url.searchParams.get("state")}&code=grant`);
 		const grant = await login;
+		expect(forms[0].get("billing")).toBe("choose");
 		expect(forms[0].get("client_id")).toBe("oauthc_tinfoil_omp");
 		expect(forms[0].get("code")).toBe("grant");
 		expect(forms[0].get("redirect_uri")).toBe(redirect.href);
 		expect(createHash("sha256").update(forms[0].get("code_verifier")!).digest("base64url")).toBe(url.searchParams.get("code_challenge"));
+		if (billing === "api_credits") {
+			expect(grant.refresh).toBe("");
+			expect(grant.access).toBe("tk_test_credits");
+			expect(grant.accountId).toBe("user_omp");
+			expect(await refreshSubscription(grant)).toEqual(grant);
+			expect(forms).toHaveLength(1);
+			await expect(refreshSubscription({ ...grant, expires: 0 })).rejects.toThrow("invalid_grant");
+			expect(forms).toHaveLength(1);
+			return;
+		}
 		const next = await refreshSubscription(grant);
 		expect(forms[1].get("refresh_token")).toBe("refresh-1");
 		expect(next.access).toBe("access-2");
