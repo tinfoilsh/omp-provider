@@ -43,6 +43,8 @@ test.each(["subscription", "api_credits"])("omp honors the %s browser grant", as
 			expect(grant.refresh).toBe("");
 			expect(grant.access).toBe("tk_test_credits");
 			expect(grant.accountId).toBe("user_omp");
+			expect(await refreshSubscription(grant)).toEqual(grant);
+			expect(forms).toHaveLength(1);
 			await expect(refreshSubscription({ ...grant, expires: 0 })).rejects.toThrow("invalid_grant");
 			expect(forms).toHaveLength(1);
 			return;
