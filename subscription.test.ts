@@ -49,10 +49,21 @@ test.each(["subscription", "api_credits"])("omp honors the %s browser grant", as
 			expect(forms).toHaveLength(1);
 			return;
 		}
+		const beforeRefresh = Date.now();
 		const next = await refreshSubscription(grant);
+		const afterRefresh = Date.now();
 		expect(forms[1].get("refresh_token")).toBe("refresh-1");
 		expect(next.access).toBe("access-2");
 		expect(next.refresh).toBe("refresh-2");
+		expect(next.expires).toBeGreaterThanOrEqual(beforeRefresh + 600_000);
+		expect(next.expires).toBeLessThanOrEqual(afterRefresh + 600_000);
+		const canceled = new AbortController();
+		const firstCall = refreshSubscription(next, canceled.signal);
+		const secondCall = refreshSubscription(next);
+		canceled.abort(new Error("caller canceled"));
+		await expect(firstCall).rejects.toThrow("caller canceled");
+		expect((await secondCall).refresh).toBe("refresh-3");
+		expect(forms).toHaveLength(3);
 	} finally {
 		globalThis.fetch = local;
 		controller.abort();
