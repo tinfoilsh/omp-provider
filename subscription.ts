@@ -27,6 +27,14 @@ const BILLING_CHOICE = "choose";
 const CREDIT_BILLING = "api_credits";
 const API_KEY_PREFIX = "tk_";
 const NO_EXPIRATION = Date.parse("9999-12-31T23:59:59Z");
+const RETRY_HEADROOM_MS = 5 * SECONDS_PER_MINUTE * MS_PER_SECOND;
+const refreshes = new Map<string, Promise<OAuthCredentials>>();
+
+function subscriptionExpiry(expiresInSeconds: number): number {
+	const lifetimeMs = expiresInSeconds * MS_PER_SECOND;
+	const headroomMs = Math.min(RETRY_HEADROOM_MS, Math.floor(lifetimeMs / 2));
+	return Date.now() + lifetimeMs - headroomMs;
+}
 
 function loginCredential(tokens: oauth.TokenEndpointResponse): OAuthCredentials {
 	if (tokens.billing !== CREDIT_BILLING) return credential(tokens);
@@ -48,7 +56,7 @@ function credential(tokens: oauth.TokenEndpointResponse): OAuthCredentials {
 	return {
 		access: tokens.access_token,
 		refresh: tokens.refresh_token,
-		expires: Date.now() + tokens.expires_in * MS_PER_SECOND,
+		expires: subscriptionExpiry(tokens.expires_in),
 	};
 }
 
@@ -139,12 +147,20 @@ export async function refreshSubscription(current: OAuthCredentials, signal?: Ab
 		if (current.expires > Date.now()) return current;
 		throw new Error("Tinfoil sign-in ended (invalid_grant). Run /login again.");
 	}
-	const response = await oauth.refreshTokenGrantRequest(SERVER, CLIENT, oauth.None(), current.refresh, tokenOptions(signal));
-	try {
-		return credential(await oauth.processRefreshTokenResponse(SERVER, CLIENT, await checkAllowance(response)));
-	} catch (error) {
-		if (!(error instanceof oauth.ResponseBodyError)) throw error;
-		// omp disables the credential when the message names the OAuth error, such as invalid_grant.
-		throw new Error(`Tinfoil sign-in ended (${error.error}). Run /login again.`, { cause: error });
+	const key = current.refresh;
+	let pending = refreshes.get(key);
+	if (!pending) {
+		pending = (async () => {
+			const response = await oauth.refreshTokenGrantRequest(SERVER, CLIENT, oauth.None(), key, tokenOptions(signal));
+			try {
+				return credential(await oauth.processRefreshTokenResponse(SERVER, CLIENT, await checkAllowance(response)));
+			} catch (error) {
+				if (!(error instanceof oauth.ResponseBodyError)) throw error;
+				// omp disables the credential when the message names the OAuth error, such as invalid_grant.
+				throw new Error(`Tinfoil sign-in ended (${error.error}). Run /login again.`, { cause: error });
+			}
+		})().finally(() => refreshes.delete(key));
+		refreshes.set(key, pending);
 	}
+	return pending;
 }
