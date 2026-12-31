@@ -142,16 +142,30 @@ export function loginSubscription(callbacks: OAuthLoginCallbacks) {
 	return new SubscriptionLogin({ ...callbacks, onManualCodeInput: undefined }, CALLBACK).login();
 }
 
+function awaitWithSignal<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+	if (!signal) return promise;
+	signal.throwIfAborted();
+	let onAbort: (() => void) | undefined;
+	const aborted = new Promise<never>((_, reject) => {
+		onAbort = () => reject(signal.reason ?? new DOMException("This operation was aborted", "AbortError"));
+		signal.addEventListener("abort", onAbort, { once: true });
+	});
+	return Promise.race([promise, aborted]).finally(() => {
+		if (onAbort) signal.removeEventListener("abort", onAbort);
+	});
+}
+
 export async function refreshSubscription(current: OAuthCredentials, signal?: AbortSignal) {
 	if (!current.refresh) {
 		if (current.expires > Date.now()) return current;
 		throw new Error("Tinfoil sign-in ended (invalid_grant). Run /login again.");
 	}
+	signal?.throwIfAborted();
 	const key = current.refresh;
 	let pending = refreshes.get(key);
 	if (!pending) {
 		pending = (async () => {
-			const response = await oauth.refreshTokenGrantRequest(SERVER, CLIENT, oauth.None(), key, tokenOptions(signal));
+			const response = await oauth.refreshTokenGrantRequest(SERVER, CLIENT, oauth.None(), key, tokenOptions());
 			try {
 				return credential(await oauth.processRefreshTokenResponse(SERVER, CLIENT, await checkAllowance(response)));
 			} catch (error) {
@@ -162,5 +176,5 @@ export async function refreshSubscription(current: OAuthCredentials, signal?: Ab
 		})().finally(() => refreshes.delete(key));
 		refreshes.set(key, pending);
 	}
-	return pending;
+	return awaitWithSignal(pending, signal);
 }
